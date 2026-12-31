@@ -1570,8 +1570,14 @@ export default function App() {
       {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
       <header className="h-12 shrink-0 px-5 border-b border-[#2A2F38] bg-[#181B20] flex items-center justify-between gap-8">
         {/* Zone 1: Single-line brand wordmark */}
-        <div className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-[#E6EAF0] whitespace-nowrap shrink-0">
-          <img src="./favicon.svg" alt="" width={22} height={22} className="w-[22px] h-[22px] shrink-0" />
+        <div className="flex items-center gap-2.5 text-[17px] font-bold tracking-tight text-[#E6EAF0] whitespace-nowrap shrink-0">
+          <img
+            src="./favicon.svg"
+            alt=""
+            width={32}
+            height={32}
+            className="w-8 h-8 shrink-0 [image-rendering:pixelated]"
+          />
           <span>RasterLab</span>
         </div>
 
