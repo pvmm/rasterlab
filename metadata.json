@@ -1,0 +1,6 @@
+{
+  "name": "RasterLab",
+  "description": "Retro pixel art editor with custom palettes, MSX2 V9938 profiles, tile maps, OR-stacked Mode 2 sprites, and binary/code export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-studio-bg: #111317;
+  --color-studio-panel: #181B20;
+  --color-studio-elevated: #20242B;
+  --color-studio-border: #2A2F38;
+  --color-studio-text: #E6EAF0;
+  --color-studio-muted: #9AA4B2;
+  --color-studio-accent: #D99B26;
+  --color-studio-accent-hover: #E8AE3B;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #111317;
+  color: #E6EAF0;
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* Crisp pixel rendering on all canvases */
+canvas.pixel-canvas {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Subtle studio scrollbars */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: #2E343F;
+  border-radius: 3px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: #3F4756;
+}
+
+/* Custom hairline range sliders for palette channels */
+input[type="range"].channel-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  background: #2A2F38;
+  border-radius: 2px;
+  outline: none;
+}
+
+input[type="range"].channel-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #E6EAF0;
+  border: 1px solid #111317;
+  cursor: pointer;
+}
+
+input[type="range"].channel-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #E6EAF0;
+  border: 1px solid #111317;
+  cursor: pointer;
+}
+
+/* Focus ring consistency */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #D99B26;
+  outline-offset: 1px;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
