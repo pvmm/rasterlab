@@ -807,3 +807,98 @@ export function buildSampleLayers(profile: EditorProfile): EditorLayer[] {
 
   return [base];
 }
+
+export interface SampleProjectEntry {
+  id: string;
+  name: string;
+  profileId: string;
+  category: EditorProfile['category'];
+  description: string;
+  frameCount?: number;
+}
+
+export const SAMPLE_PROJECTS: SampleProjectEntry[] = [
+  {
+    id: 'sample-hero-topdown',
+    name: 'Hero Top-Down',
+    profileId: 'msx2-sprite-16x16-topdown',
+    category: 'sprite',
+    description: '2-frame top-down RPG character painted freely with 16 colors, ready for Mode 2 layer compilation.',
+    frameCount: 2,
+  },
+  {
+    id: 'sample-starfighter-m2',
+    name: 'OR-Stacked Starfighter',
+    profileId: 'msx2-sprite-16x16',
+    category: 'sprite',
+    description: '3-frame animated fighter demonstrating shared pattern reuse and CC=1 bitwise-OR color stacking.',
+    frameCount: 3,
+  },
+  {
+    id: 'sample-gem-m2',
+    name: 'OR-Stacked Gem',
+    profileId: 'msx2-sprite-8x8',
+    category: 'sprite',
+    description: 'Compact 2-frame 8×8 Mode 2 sprite combining base and CC=1 overlay planes.',
+    frameCount: 2,
+  },
+  {
+    id: 'sample-fighter-m1',
+    name: 'Mode 1 Fighter',
+    profileId: 'msx1-sprite-16x16',
+    category: 'sprite',
+    description: 'Classic 2-plane TMS9918A 16×16 sprite with solid hull and accent planes.',
+    frameCount: 1,
+  },
+  {
+    id: 'sample-orb-m1',
+    name: 'Mode 1 Orb',
+    profileId: 'msx1-sprite-8x8',
+    category: 'sprite',
+    description: 'Single-plane 8×8 MSX1 monochrome hardware sprite.',
+    frameCount: 1,
+  },
+  {
+    id: 'sample-screen2-ruins',
+    name: 'SCREEN 2 Ruins',
+    profileId: 'msx1-screen2',
+    category: 'tilemap',
+    description: 'MSX1 256×192 tilemap with stone archway, stars, and wave trench within 2 colors per 8×1 row.',
+  },
+  {
+    id: 'sample-screen4-ruins',
+    name: 'SCREEN 4 Ruins',
+    profileId: 'msx2-screen4',
+    category: 'tilemap',
+    description: 'MSX2 256×192 tilemap styled with a custom V9938 Mecha Slate RGB333 palette.',
+  },
+  {
+    id: 'sample-screen5-sunset',
+    name: 'SCREEN 5 Sunset',
+    profileId: 'msx2-screen5',
+    category: 'bitmap',
+    description: '256×212 16-color dithered sunset and ocean reflection.',
+  },
+  {
+    id: 'sample-screen6-horizon',
+    name: 'SCREEN 6 Horizon Grid',
+    profileId: 'msx2-screen6',
+    category: 'bitmap',
+    description: 'High-res 512×212 4-color architectural horizon with perspective grid.',
+  },
+  {
+    id: 'sample-screen7-sunset',
+    name: 'SCREEN 7 Sunset',
+    profileId: 'msx2-screen7',
+    category: 'bitmap',
+    description: 'High-res 512×212 16-color sunset over ocean with CRT aspect proportions.',
+  },
+  {
+    id: 'sample-screen8-sunset',
+    name: 'SCREEN 8 Cyber Sunset',
+    profileId: 'msx2-screen8',
+    category: 'bitmap',
+    description: 'Direct-color 256-color GRB332 sunset with scanline sun disc and shimmering waves.',
+  },
+];
+

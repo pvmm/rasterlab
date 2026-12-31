@@ -14,7 +14,7 @@ import {
   type TileStamp,
   type ToolId,
 } from './types/editor';
-import { BUILT_IN_PROFILES } from './data/profiles';
+import { BUILT_IN_PROFILES, getProfileById } from './data/profiles';
 import {
   BUILT_IN_PALETTES,
   getPaletteById,
@@ -23,7 +23,11 @@ import {
   resizePaletteForProfile,
   rgb333ToHex,
 } from './data/palettes';
-import { buildInitialSpritePoolAndFrames, buildSampleLayers } from './data/samples';
+import {
+  buildInitialSpritePoolAndFrames,
+  buildSampleLayers,
+  type SampleProjectEntry,
+} from './data/samples';
 import {
   cloneLayer,
   compositeLayers,
@@ -48,7 +52,7 @@ import { CanvasViewport } from './components/CanvasViewport';
 import { PalettePanel } from './components/PalettePanel';
 import { LayersPanel } from './components/LayersPanel';
 import { TilemapPanel } from './components/TilemapPanel';
-import { ProfilesModal } from './components/ProfilesModal';
+import { ProfilesModal, type ProfilesModalTab } from './components/ProfilesModal';
 import { ExportModal } from './components/ExportModal';
 import { ImportModal } from './components/ImportModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -94,11 +98,11 @@ function makeInitialState() {
     initialProfile.maxColors,
     initialProfile.paletteType
   );
-  const { patterns, frames } = buildInitialSpritePoolAndFrames(initialProfile, true);
+  const { patterns, frames } = buildInitialSpritePoolAndFrames(initialProfile, false);
   const layers = hydrateLayersWithPatterns(frames[0].layers, patterns);
   return {
     id: `proj-${Date.now()}`,
-    name: 'Hero Top-Down',
+    name: 'Untitled',
     profile: initialProfile,
     palette: colors,
     rgb333,
@@ -163,10 +167,13 @@ export default function App() {
 
   // Modals
   const [profilesOpen, setProfilesOpen] = useState(false);
-  const [profilesInitialTab, setProfilesInitialTab] = useState<'profiles' | 'custom' | 'projects'>('profiles');
+  const [profilesInitialTab, setProfilesInitialTab] = useState<ProfilesModalTab>('profiles');
   const [exportOpen, setExportOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  // Unsaved changes tracking (false on blank start, after save, or right after load)
+  const [isDirty, setIsDirty] = useState(false);
 
   // Undo / Redo stacks
   const [undoStack, setUndoStack] = useState<HistorySnapshot[]>([]);
@@ -193,6 +200,7 @@ export default function App() {
     };
     setUndoStack((prev) => [...prev.slice(-49), snap]);
     setRedoStack([]);
+    setIsDirty(true);
   }, [layers, palette, rgb333, activePalettePresetId, activeLayerId, spritePatterns, spriteFrames, activeFrameId, attachedPatterns]);
 
   const handleUndo = useCallback(() => {
@@ -455,7 +463,7 @@ export default function App() {
 
   // Profile loading
   const loadProfile = useCallback(
-    (nextProfile: EditorProfile, withSample: boolean) => {
+    (nextProfile: EditorProfile, withSample: boolean, customName?: string) => {
       setIsPlaying(false);
       const preset = getPaletteById(nextProfile.defaultPaletteId, customPalettes);
       const { colors, rgb333: nextRgb333 } = resizePaletteForProfile(
@@ -490,7 +498,9 @@ export default function App() {
       }
 
       setProjectId(`proj-${Date.now()}`);
-      setProjectName(withSample ? `${nextProfile.shortName} Sample` : `${nextProfile.shortName} Draft`);
+      setProjectName(
+        customName || (withSample ? `${nextProfile.shortName} Sample` : `${nextProfile.shortName} Draft`)
+      );
       setProfile(nextProfile);
       setPalette(colors);
       setRgb333(nextRgb333);
@@ -515,6 +525,7 @@ export default function App() {
       );
       setUndoStack([]);
       setRedoStack([]);
+      setIsDirty(false);
       setActiveTile({ tx: 0, ty: 0 });
       setCrtAspect(nextProfile.pixelAspectRatio < 1);
       setShowPixelGrid(nextProfile.width <= 64);
@@ -524,9 +535,21 @@ export default function App() {
       }
       setPrimaryColor(nextProfile.maxColors === 256 ? 227 : Math.min(nextProfile.maxColors - 1, 4));
       setSecondaryColor(nextProfile.maxColors === 256 ? 19 : Math.min(nextProfile.maxColors - 1, 2));
-      showToast(`Loaded profile: ${nextProfile.name}`);
+      showToast(
+        withSample && customName
+          ? `Loaded sample: ${customName}`
+          : `Loaded profile: ${nextProfile.name}`
+      );
     },
     [customPalettes, showToast]
+  );
+
+  const handleLoadSample = useCallback(
+    (sample: SampleProjectEntry) => {
+      const targetProfile = getProfileById(sample.profileId, customProfiles);
+      loadProfile(targetProfile, true, sample.name);
+    },
+    [customProfiles, loadProfile]
   );
 
   // Top-Down per-sprite palette helpers
@@ -581,6 +604,7 @@ export default function App() {
 
       setPalette(nextColors);
       setRgb333(nextRgb333);
+      setIsDirty(true);
 
       const builtInActive = BUILT_IN_PALETTES.find((p) => p.id === activePalettePresetId);
       if (builtInActive?.readOnly) {
@@ -1430,6 +1454,7 @@ export default function App() {
     setProjectName(name);
     const updated = saveProjectToStorage({ ...currentDoc, name });
     setSavedProjects(updated);
+    setIsDirty(false);
     showToast(`Saved project "${name}"`);
   };
 
@@ -1507,6 +1532,7 @@ export default function App() {
     );
     setUndoStack([]);
     setRedoStack([]);
+    setIsDirty(false);
     setCrtAspect(doc.profile.pixelAspectRatio < 1);
     if (doc.profile.constraintMode === 'sprite_topdown') {
       setInspectorTab('all');
@@ -2039,28 +2065,32 @@ export default function App() {
                 onDuplicateLayer={handleDuplicateLayer}
                 onDeleteLayer={handleDeleteLayer}
                 onMoveLayer={handleMoveLayer}
-                onToggleVisible={(id) =>
+                onToggleVisible={(id) => {
+                  setIsDirty(true);
                   setLayers((prev) =>
                     prev.map((l) => (l.id === id ? { ...l, visible: !l.visible } : l))
-                  )
-                }
-                onToggleLock={(id) =>
+                  );
+                }}
+                onToggleLock={(id) => {
+                  setIsDirty(true);
                   setLayers((prev) =>
                     prev.map((l) => (l.id === id ? { ...l, locked: !l.locked } : l))
-                  )
-                }
-                onRenameLayer={(id, name) =>
-                  setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, name } : l)))
-                }
+                  );
+                }}
+                onRenameLayer={(id, name) => {
+                  setIsDirty(true);
+                  setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, name } : l)));
+                }}
                 onSetLayerSpriteColor={handleSetLayerSpriteColor}
                 onToggleLayerAllCC={handleToggleLayerAllCC}
                 onSetRowColor={handleSetRowColor}
                 onToggleRowCC={handleToggleRowCC}
-                onToggleLayerEarlyClock={(id) =>
+                onToggleLayerEarlyClock={(id) => {
+                  setIsDirty(true);
                   setLayers((prev) =>
                     prev.map((l) => (l.id === id ? { ...l, earlyClock: !l.earlyClock } : l))
-                  )
-                }
+                  );
+                }}
               />
             )}
 
@@ -2108,8 +2138,10 @@ export default function App() {
         activeProfileId={profile.id}
         customProfiles={customProfiles}
         savedProjects={savedProjects}
+        hasUnsavedChanges={isDirty}
         onClose={() => setProfilesOpen(false)}
         onLoadProfile={loadProfile}
+        onLoadSample={handleLoadSample}
         onCreateCustomProfile={handleCreateCustomProfile}
         onDeleteCustomProfile={handleDeleteCustomProfile}
         onLoadProject={handleLoadProject}

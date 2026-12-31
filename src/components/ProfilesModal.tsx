@@ -1,21 +1,137 @@
-import React, { useState } from 'react';
-import { FilePlus2, FolderOpen, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, FilePlus2, FolderOpen, Plus, Save, Trash2, X } from 'lucide-react';
 import type {
   ConstraintMode,
   EditorProfile,
   PaletteType,
   SerializedProject,
 } from '../types/editor';
-import { BUILT_IN_PROFILES } from '../data/profiles';
+import { BUILT_IN_PROFILES, getProfileById } from '../data/profiles';
+import { getPaletteById, resizePaletteForProfile } from '../data/palettes';
+import {
+  buildInitialSpritePoolAndFrames,
+  buildSampleLayers,
+  SAMPLE_PROJECTS,
+  type SampleProjectEntry,
+} from '../data/samples';
+import { compositeLayers, renderIndexedToRgba } from '../utils/pixelEngine';
+
+const sampleThumbnailCache = new Map<string, HTMLCanvasElement>();
+
+function getSampleThumbnailCanvas(sample: SampleProjectEntry): HTMLCanvasElement | null {
+  const cached = sampleThumbnailCache.get(sample.id);
+  if (cached) return cached;
+
+  const profile = getProfileById(sample.profileId);
+  const preset = getPaletteById(profile.defaultPaletteId);
+  const { colors } = resizePaletteForProfile(preset, profile.maxColors, profile.paletteType);
+
+  let layers;
+  if (profile.category === 'sprite') {
+    const { frames } = buildInitialSpritePoolAndFrames(profile, true);
+    layers = frames[0].layers;
+  } else {
+    layers = buildSampleLayers(profile);
+  }
+
+  const composed = compositeLayers(layers, profile.width, profile.height, profile.constraintMode);
+  const imgData = renderIndexedToRgba(
+    composed,
+    profile.width,
+    profile.height,
+    colors,
+    profile.category === 'sprite'
+  );
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = profile.width;
+  offscreen.height = profile.height;
+  const ctx = offscreen.getContext('2d');
+  if (!ctx) return null;
+  ctx.putImageData(imgData, 0, 0);
+  sampleThumbnailCache.set(sample.id, offscreen);
+  return offscreen;
+}
+
+const SampleThumbnail: React.FC<{ sample: SampleProjectEntry; profile: EditorProfile }> = ({
+  sample,
+  profile,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const dst = canvasRef.current;
+    if (!dst) return;
+    const ctx = dst.getContext('2d');
+    if (!ctx) return;
+
+    const src = getSampleThumbnailCanvas(sample);
+    if (!src) return;
+
+    const cw = dst.width;
+    const ch = dst.height;
+    ctx.clearRect(0, 0, cw, ch);
+
+    // Subtle dark backdrop
+    ctx.fillStyle = '#0E1014';
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Fit artwork cleanly while preserving CRT aspect ratio
+    const effW = profile.width * profile.pixelAspectRatio;
+    const effH = profile.height;
+    const pad = profile.category === 'sprite' ? 14 : 6;
+    const availW = cw - pad * 2;
+    const availH = ch - pad * 2;
+    const scale = Math.min(availW / effW, availH / effH);
+    const drawW =
+      profile.category === 'sprite'
+        ? Math.max(profile.width, Math.floor(scale) * profile.width || effW * scale)
+        : Math.round(effW * scale);
+    const drawH =
+      profile.category === 'sprite'
+        ? Math.max(profile.height, Math.floor(scale) * profile.height || effH * scale)
+        : Math.round(effH * scale);
+    const dx = Math.floor((cw - drawW) / 2);
+    const dy = Math.floor((ch - drawH) / 2);
+
+    // Draw subtle checkerboard behind transparent sprites
+    if (profile.category === 'sprite') {
+      const cell = 6;
+      for (let y = 0; y < drawH; y += cell) {
+        for (let x = 0; x < drawW; x += cell) {
+          const even = ((Math.floor(x / cell) + Math.floor(y / cell)) & 1) === 0;
+          ctx.fillStyle = even ? '#1B1F26' : '#14171D';
+          ctx.fillRect(dx + x, dy + y, Math.min(cell, drawW - x), Math.min(cell, drawH - y));
+        }
+      }
+    }
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, dx, dy, drawW, drawH);
+  }, [sample, profile]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={256}
+      height={112}
+      className="w-full h-28 block rounded border border-[#2A2F38] bg-[#0E1014]"
+    />
+  );
+};
+
+export type ProfilesModalTab = 'projects' | 'samples' | 'profiles' | 'custom';
 
 interface ProfilesModalProps {
   open: boolean;
-  initialTab: 'profiles' | 'custom' | 'projects';
+  initialTab: ProfilesModalTab;
   activeProfileId: string;
   customProfiles: EditorProfile[];
   savedProjects: SerializedProject[];
+  hasUnsavedChanges: boolean;
   onClose: () => void;
   onLoadProfile: (profile: EditorProfile, withSample: boolean) => void;
+  onLoadSample: (sample: SampleProjectEntry) => void;
   onCreateCustomProfile: (profile: EditorProfile) => void;
   onDeleteCustomProfile: (id: string) => void;
   onLoadProject: (project: SerializedProject) => void;
@@ -31,8 +147,10 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
   activeProfileId,
   customProfiles,
   savedProjects,
+  hasUnsavedChanges,
   onClose,
   onLoadProfile,
+  onLoadSample,
   onCreateCustomProfile,
   onDeleteCustomProfile,
   onLoadProject,
@@ -41,9 +159,11 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
   onNewProject,
   currentProjectName,
 }) => {
-  const [tab, setTab] = useState<'profiles' | 'custom' | 'projects'>(initialTab);
+  const [tab, setTab] = useState<ProfilesModalTab>(initialTab);
   const [catFilter, setCatFilter] = useState<'all' | 'sprite' | 'tilemap' | 'bitmap'>('all');
-  const [withSample, setWithSample] = useState(false);
+  const [sampleCatFilter, setSampleCatFilter] = useState<'all' | 'sprite' | 'tilemap' | 'bitmap'>('all');
+  const [pendingSample, setPendingSample] = useState<SampleProjectEntry | null>(null);
+  const [savePromptName, setSavePromptName] = useState(currentProjectName);
 
   // Custom profile form state
   const [cpName, setCpName] = useState('Custom Retro 64×64');
@@ -55,14 +175,49 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
   const [cpAspect, setCpAspect] = useState<number>(1);
   const [projName, setProjName] = useState(currentProjectName);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (open) {
       setTab(initialTab);
       setProjName(currentProjectName);
+      setSavePromptName(currentProjectName);
+      setPendingSample(null);
     }
   }, [open, initialTab, currentProjectName]);
 
   if (!open) return null;
+
+  const filteredSamples =
+    sampleCatFilter === 'all'
+      ? SAMPLE_PROJECTS
+      : SAMPLE_PROJECTS.filter((s) => s.category === sampleCatFilter);
+
+  const handleSelectSample = (sample: SampleProjectEntry) => {
+    if (hasUnsavedChanges) {
+      setSavePromptName(currentProjectName);
+      setPendingSample(sample);
+      return;
+    }
+    onLoadSample(sample);
+    onClose();
+  };
+
+  const handleConfirmSaveAndLoad = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingSample) return;
+    onSaveCurrentProject(savePromptName.trim() || currentProjectName);
+    const target = pendingSample;
+    setPendingSample(null);
+    onLoadSample(target);
+    onClose();
+  };
+
+  const handleDiscardAndLoad = () => {
+    if (!pendingSample) return;
+    const target = pendingSample;
+    setPendingSample(null);
+    onLoadSample(target);
+    onClose();
+  };
 
   const allProfiles = [...BUILT_IN_PROFILES, ...customProfiles];
   const filtered =
@@ -117,24 +272,27 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[85vh] bg-[#181B20] border border-[#2A2F38] rounded-lg shadow-2xl flex flex-col overflow-hidden"
+        className="relative w-full max-w-5xl h-full bg-[#181B20] border border-[#2A2F38] rounded-lg shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#2A2F38]">
-          <div className="flex items-center gap-6">
-            <h2 className="text-sm font-semibold text-[#E6EAF0]">Projects & Profiles</h2>
+        <div className="shrink-0 flex items-center justify-between gap-4 px-5 py-3.5 border-b border-[#2A2F38]">
+          <div className="flex flex-wrap items-center gap-4 min-w-0">
+            <h2 className="text-sm font-semibold text-[#E6EAF0] whitespace-nowrap">
+              Projects & Profiles
+            </h2>
             <div className="flex items-center gap-1 p-0.5 rounded-md bg-[#111317] border border-[#2A2F38]">
               {[
                 { id: 'projects', label: `Saved Projects (${savedProjects.length})` },
+                { id: 'samples', label: `Samples (${SAMPLE_PROJECTS.length})` },
                 { id: 'profiles', label: 'Hardware Profiles' },
                 { id: 'custom', label: 'Create Profile' },
               ].map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id as typeof tab)}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                  onClick={() => setTab(t.id as ProfilesModalTab)}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                     tab === t.id
                       ? 'bg-[#232830] text-[#E6EAF0]'
                       : 'text-[#8B95A5] hover:text-[#E6EAF0]'
@@ -157,6 +315,72 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto studio-scroll p-5">
+          {tab === 'samples' && (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1 p-0.5 bg-[#111317] rounded-md border border-[#2A2F38]">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'sprite', label: 'Sprites' },
+                    { id: 'tilemap', label: 'Tile Maps' },
+                    { id: 'bitmap', label: 'Bitmaps' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setSampleCatFilter(f.id as typeof sampleCatFilter)}
+                      className={`px-3 py-1 text-xs rounded transition-colors whitespace-nowrap ${
+                        sampleCatFilter === f.id
+                          ? 'bg-[#232830] text-[#E6EAF0] font-medium'
+                          : 'text-[#8B95A5] hover:text-[#E6EAF0]'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-[#8B95A5]">
+                  Select any sample to open it in the matching hardware profile
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {filteredSamples.map((sample) => {
+                  const sampleProfile = getProfileById(sample.profileId);
+                  return (
+                    <button
+                      key={sample.id}
+                      type="button"
+                      onClick={() => handleSelectSample(sample)}
+                      className="group text-left rounded-md p-3 border bg-[#14171C] border-[#2A2F38] hover:border-[#D99B26]/80 hover:bg-[#1C2028] transition-colors flex flex-col gap-2.5"
+                    >
+                      <SampleThumbnail sample={sample} profile={sampleProfile} />
+                      <div className="flex flex-col gap-1 flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-medium text-[#E6EAF0] group-hover:text-[#F0BA4E] transition-colors truncate">
+                            {sample.name}
+                          </span>
+                          {sample.frameCount && sample.frameCount > 1 && (
+                            <span className="text-[10px] font-mono tabular-nums text-[#9AA4B2] shrink-0">
+                              {sample.frameCount}f
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#8B95A5] font-mono tabular-nums">
+                          {sampleProfile.hardware} · {sampleProfile.width}×{sampleProfile.height} ·{' '}
+                          {sampleProfile.maxColors} colors
+                        </div>
+                        <p className="text-[11px] text-[#9AA4B2] leading-relaxed line-clamp-2 mt-0.5">
+                          {sample.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {tab === 'profiles' && (
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -182,15 +406,9 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
                   ))}
                 </div>
 
-                <label className="flex items-center gap-2 text-xs text-[#C6CDD8] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={withSample}
-                    onChange={(e) => setWithSample(e.target.checked)}
-                    className="accent-[#D99B26]"
-                  />
-                  Load starter sample artwork
-                </label>
+                <span className="text-[11px] text-[#8B95A5]">
+                  Starts a blank canvas for the selected hardware profile
+                </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -235,7 +453,7 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            onLoadProfile(profile, withSample);
+                            onLoadProfile(profile, false);
                             onClose();
                           }}
                           className="px-3 py-1.5 rounded text-xs font-medium bg-[#D99B26] text-[#111317] hover:bg-[#E8AE3B] transition-colors whitespace-nowrap shrink-0"
@@ -446,6 +664,73 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Save-before-loading confirmation dialog */}
+        {pendingSample && (
+          <div
+            className="absolute inset-0 z-10 bg-black/75 flex items-center justify-center p-4"
+            onClick={() => setPendingSample(null)}
+          >
+            <form
+              onSubmit={handleConfirmSaveAndLoad}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-[#181B20] border border-[#3A4250] rounded-lg shadow-2xl p-5 flex flex-col gap-4"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded bg-[#D99B26]/15 border border-[#D99B26]/40 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4 text-[#D99B26]" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-sm font-semibold text-[#E6EAF0]">
+                    Save current project first?
+                  </h3>
+                  <p className="text-xs text-[#9AA4B2] leading-relaxed">
+                    You have unsaved changes in{' '}
+                    <span className="text-[#E6EAF0] font-medium">{currentProjectName}</span>.
+                    Save it before loading{' '}
+                    <span className="text-[#E6EAF0] font-medium">{pendingSample.name}</span>?
+                  </p>
+                </div>
+              </div>
+
+              <label className="flex flex-col gap-1.5 text-xs">
+                <span className="text-[#C6CDD8]">Project name</span>
+                <input
+                  type="text"
+                  value={savePromptName}
+                  onChange={(e) => setSavePromptName(e.target.value)}
+                  placeholder="Project title"
+                  autoFocus
+                  className="h-9 px-3 rounded bg-[#111317] border border-[#2A2F38] text-xs text-[#E6EAF0]"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingSample(null)}
+                  className="px-3 py-1.5 rounded text-xs font-medium text-[#9AA4B2] hover:text-[#E6EAF0] hover:bg-[#232830] transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDiscardAndLoad}
+                  className="px-3 py-1.5 rounded text-xs font-medium bg-[#232830] border border-[#3A4250] text-[#E6EAF0] hover:bg-[#2E3540] transition-colors"
+                >
+                  Don&apos;t Save
+                </button>
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 rounded text-xs font-semibold bg-[#D99B26] text-[#111317] hover:bg-[#E8AE3B] flex items-center gap-1.5 transition-colors"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Save &amp; Load
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );
