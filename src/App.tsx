@@ -463,9 +463,15 @@ export default function App() {
 
   // Profile loading
   const loadProfile = useCallback(
-    (nextProfile: EditorProfile, withSample: boolean, customName?: string) => {
+    (
+      nextProfile: EditorProfile,
+      withSample: boolean,
+      customName?: string,
+      sampleId?: string,
+      samplePaletteId?: string
+    ) => {
       setIsPlaying(false);
-      const preset = getPaletteById(nextProfile.defaultPaletteId, customPalettes);
+      const preset = getPaletteById(samplePaletteId || nextProfile.defaultPaletteId, customPalettes);
       const { colors, rgb333: nextRgb333 } = resizePaletteForProfile(
         preset,
         nextProfile.maxColors,
@@ -474,7 +480,7 @@ export default function App() {
 
       let nextLayers: EditorLayer[];
       if (nextProfile.category === 'sprite') {
-        const { patterns, frames } = buildInitialSpritePoolAndFrames(nextProfile, withSample);
+        const { patterns, frames } = buildInitialSpritePoolAndFrames(nextProfile, withSample, sampleId);
         setSpritePatterns(patterns);
         setSpriteFrames(frames);
         setActiveFrameId(frames[0].id);
@@ -547,7 +553,7 @@ export default function App() {
   const handleLoadSample = useCallback(
     (sample: SampleProjectEntry) => {
       const targetProfile = getProfileById(sample.profileId, customProfiles);
-      loadProfile(targetProfile, true, sample.name);
+      loadProfile(targetProfile, true, sample.name, sample.id, sample.paletteId);
     },
     [customProfiles, loadProfile]
   );
@@ -1564,8 +1570,9 @@ export default function App() {
       {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
       <header className="h-12 shrink-0 px-5 border-b border-[#2A2F38] bg-[#181B20] flex items-center justify-between gap-8">
         {/* Zone 1: Single-line brand wordmark */}
-        <div className="text-[17px] font-bold tracking-tight text-[#E6EAF0] whitespace-nowrap shrink-0">
-          RasterLab
+        <div className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-[#E6EAF0] whitespace-nowrap shrink-0">
+          <img src="./favicon.svg" alt="" width={22} height={22} className="w-[22px] h-[22px] shrink-0" />
+          <span>RasterLab</span>
         </div>
 
         {/* Zone 2: Clean single-line text navigation actions */}

@@ -23,12 +23,12 @@ function getSampleThumbnailCanvas(sample: SampleProjectEntry): HTMLCanvasElement
   if (cached) return cached;
 
   const profile = getProfileById(sample.profileId);
-  const preset = getPaletteById(profile.defaultPaletteId);
+  const preset = getPaletteById(sample.paletteId || profile.defaultPaletteId);
   const { colors } = resizePaletteForProfile(preset, profile.maxColors, profile.paletteType);
 
   let layers;
   if (profile.category === 'sprite') {
-    const { frames } = buildInitialSpritePoolAndFrames(profile, true);
+    const { frames } = buildInitialSpritePoolAndFrames(profile, true, sample.id);
     layers = frames[0].layers;
   } else {
     layers = buildSampleLayers(profile);

@@ -37,7 +37,8 @@ function createId(prefix: string): string {
  */
 export function buildInitialSpritePoolAndFrames(
   profile: EditorProfile,
-  withSample: boolean
+  withSample: boolean,
+  sampleId?: string
 ): { patterns: SpritePattern[]; frames: SpriteFrame[] } {
   const { width, height, constraintMode } = profile;
 
@@ -81,6 +82,87 @@ export function buildInitialSpritePoolAndFrames(
       });
       return buf;
     };
+
+    if (sampleId === 'sample-flask-topdown') {
+      const flaskPaletteId = 'v9938-default';
+      const pFlaskA: SpritePattern = {
+        id: createId('pat'),
+        name: 'Flask Bubble 1',
+        pixels: parseColorRows([
+          '................',
+          '.....111111.....',
+          '....1FEEEEE1....',
+          '.....1F..E1.....',
+          '.....1F.FE1.....',
+          '.....1F..E1.....',
+          '....1F.9..E1....',
+          '...1F....F.E1...',
+          '..1F9999899961..',
+          '.1F998888888661.',
+          '.1F88F888988661.',
+          '1F88888888886661',
+          '1F88988F88986661',
+          '1986666666666661',
+          '.16666666666661.',
+          '..111111111111..',
+        ]),
+        spriteColor: 15,
+        rowColors: new Array(height).fill(15),
+        rowCC: new Array(height).fill(false),
+        paletteId: flaskPaletteId,
+        maxLayers: 4,
+      };
+
+      const pFlaskB: SpritePattern = {
+        id: createId('pat'),
+        name: 'Flask Bubble 2',
+        pixels: parseColorRows([
+          '........9.......',
+          '.....111111.....',
+          '....1FEEEEE1....',
+          '.....1F.FE1.....',
+          '.....1F..E1.....',
+          '.....1F9.E1.....',
+          '....1F...FE1....',
+          '...1F..9...E1...',
+          '..1F9998999961..',
+          '.1F988888988661.',
+          '.1F888F88888661.',
+          '1F8898888F886661',
+          '1F88888988886661',
+          '1986666666666661',
+          '.16666666666661.',
+          '..111111111111..',
+        ]),
+        spriteColor: 15,
+        rowColors: new Array(height).fill(15),
+        rowCC: new Array(height).fill(false),
+        paletteId: flaskPaletteId,
+        maxLayers: 4,
+      };
+
+      const makeFlaskLayer = (name: string, pat: SpritePattern): EditorLayer => ({
+        id: createId('layer'),
+        name,
+        visible: true,
+        locked: false,
+        patternId: pat.id,
+        pixels: new Uint8Array(pat.pixels),
+        spriteColor: pat.spriteColor,
+        rowColors: [...pat.rowColors],
+        rowCC: [...pat.rowCC],
+        earlyClock: false,
+        ignoreCollision: false,
+      });
+
+      return {
+        patterns: [pFlaskA, pFlaskB],
+        frames: [
+          { id: createId('frame'), name: 'Bubble 1', layers: [makeFlaskLayer('Sprite Layer', pFlaskA)] },
+          { id: createId('frame'), name: 'Bubble 2', layers: [makeFlaskLayer('Sprite Layer', pFlaskB)] },
+        ],
+      };
+    }
 
     const pIdle: SpritePattern = {
       id: createId('pat'),
@@ -812,12 +894,22 @@ export interface SampleProjectEntry {
   id: string;
   name: string;
   profileId: string;
+  paletteId?: string;
   category: EditorProfile['category'];
   description: string;
   frameCount?: number;
 }
 
 export const SAMPLE_PROJECTS: SampleProjectEntry[] = [
+  {
+    id: 'sample-flask-topdown',
+    name: 'RasterLab Flask',
+    profileId: 'msx2-sprite-16x16-topdown',
+    paletteId: 'v9938-default',
+    category: 'sprite',
+    description: '2-frame animated 16×16 Erlenmeyer flask with bubbling red liquid and specular glass highlights.',
+    frameCount: 2,
+  },
   {
     id: 'sample-hero-topdown',
     name: 'Hero Top-Down',
