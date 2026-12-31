@@ -795,8 +795,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   );
 
   // Copy active marquee selection into memory clipboard
-  const copySelection = useCallback(() => {
-    if (!selection || !onSetClipboard) return;
+  const copySelection = useCallback((silent = false) => {
+    if (!selection || !onSetClipboard) return null;
     const x0 = Math.max(0, Math.min(virtualW - 1, selection.x));
     const y0 = Math.max(0, Math.min(virtualH - 1, selection.y));
     const x1 = Math.max(x0 + 1, Math.min(virtualW, selection.x + selection.w));
@@ -824,8 +824,89 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       transparentZero: isSprite,
       sourceMode: profile.constraintMode,
     });
-    onNotify?.(`Copied ${w}×${h} selection`);
+    if (!silent) onNotify?.(`Copied ${w}×${h} selection`);
+    return { x0, y0, x1, y1, w, h };
   }, [selection, onSetClipboard, virtualW, virtualH, virtualOccupied, virtualComposed, palette, isSprite, profile.constraintMode, onNotify]);
+
+  // Cut active marquee selection (copy to clipboard and fill selection with secondary color)
+  const cutSelection = useCallback(() => {
+    if (!selection) return;
+    const activeLayer = layers.find((l) => l.id === activeLayerId);
+    if (activeLayer?.locked) {
+      onNotify?.('Active layer is locked');
+      return;
+    }
+
+    const bounds = copySelection(true);
+    if (!bounds) return;
+    const { x0, y0, x1, y1, w, h } = bounds;
+
+    onBeginStroke();
+    const fillCol = secondaryColor;
+
+    if (showMultiGrid && onApplyMultiPatternEdits) {
+      const edits: PatternPixelEdit[] = [];
+      const val = isTopDown ? fillCol & 0x0f : fillCol === 0 ? 0 : 1;
+      for (let vy = y0; vy < y1; vy++) {
+        for (let vx = x0; vx < x1; vx++) {
+          const cell = resolveVirtualCell(vx, vy);
+          if (!cell) continue;
+          edits.push({
+            patternId: cell.patternId,
+            x: cell.lx,
+            y: cell.ly,
+            val,
+            colorIdx: fillCol,
+          });
+        }
+      }
+      if (edits.length > 0) onApplyMultiPatternEdits(edits);
+    } else {
+      onUpdateActiveLayerPixels((buf, layer) => {
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            if (isBitmaskSprite) {
+              if (fillCol === 0) {
+                buf[y * profile.width + x] = 0;
+              } else {
+                buf[y * profile.width + x] = 1;
+                if (profile.constraintMode === 'sprite_mode2') {
+                  layer.rowColors[y] = fillCol & 0x0f;
+                } else if (profile.constraintMode === 'sprite_mode1') {
+                  layer.spriteColor = fillCol & 0x0f;
+                }
+              }
+            } else if (isTopDown) {
+              buf[y * profile.width + x] = fillCol & 0x0f;
+            } else if (strictTileMode && profile.constraintMode === 'tilemap_8x1') {
+              getEnforcedTileRowColorPixels(buf, profile.width, x, y, fillCol);
+            } else {
+              buf[y * profile.width + x] = fillCol;
+            }
+          }
+        }
+      });
+    }
+
+    onNotify?.(`Cut ${w}×${h} selection`);
+  }, [
+    selection,
+    layers,
+    activeLayerId,
+    copySelection,
+    onBeginStroke,
+    secondaryColor,
+    showMultiGrid,
+    onApplyMultiPatternEdits,
+    resolveVirtualCell,
+    onUpdateActiveLayerPixels,
+    isBitmaskSprite,
+    isTopDown,
+    strictTileMode,
+    profile.width,
+    profile.constraintMode,
+    onNotify,
+  ]);
 
   // Commit floating paste strictly enforcing target mode rules
   const commitPaste = useCallback(() => {
@@ -999,6 +1080,15 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         return;
       }
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'x') {
+        const textSel = window.getSelection()?.toString();
+        if (!textSel && selection) {
+          e.preventDefault();
+          cutSelection();
+        }
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
         if (clipboard) {
           e.preventDefault();
@@ -1031,7 +1121,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selection, clipboard, floatingPaste, copySelection, beginPaste, commitPaste, onNotify]);
+  }, [selection, clipboard, floatingPaste, copySelection, cutSelection, beginPaste, commitPaste, onNotify]);
 
   const expandMirror = useCallback(
     (pts: [number, number][]): [number, number][] => {

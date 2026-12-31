@@ -31,6 +31,7 @@ const GROUPS = [
       ['Ctrl/Cmd + Z', 'Undo'],
       ['Ctrl/Cmd + Shift + Z', 'Redo'],
       ['Ctrl/Cmd + C', 'Copy selection'],
+      ['Ctrl/Cmd + X', 'Cut selection'],
       ['Ctrl/Cmd + V', 'Paste selection'],
       ['Right-click', 'Paint secondary color'],
     ],
