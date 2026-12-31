@@ -387,7 +387,7 @@ export const PalettePanel: React.FC<PalettePanelProps> = ({
           </form>
         )}
 
-        <div className="flex flex-col gap-1 max-h-36 overflow-y-auto studio-scroll pr-0.5">
+        <div className="flex flex-col gap-1 max-h-56 overflow-y-auto studio-scroll pr-0.5">
           {compatiblePresets.map((preset) => {
             const isActive = preset.id === activePalettePresetId;
             const presetNumber = paletteNumberMap.get(preset.id);
