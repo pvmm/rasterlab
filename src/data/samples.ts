@@ -912,7 +912,7 @@ export const SAMPLE_PROJECTS: SampleProjectEntry[] = [
   },
   {
     id: 'sample-hero-topdown',
-    name: 'Hero Top-Down',
+    name: 'Golden Golem (Top-Down)',
     profileId: 'msx2-sprite-16x16-topdown',
     category: 'sprite',
     description: '2-frame top-down RPG character painted freely with 16 colors, ready for Mode 2 layer compilation.',
