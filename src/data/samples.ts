@@ -85,53 +85,25 @@ export function buildInitialSpritePoolAndFrames(
 
     if (sampleId === 'sample-flask-topdown') {
       const flaskPaletteId = 'v9938-default';
-      const pFlaskA: SpritePattern = {
+      const pFlask: SpritePattern = {
         id: createId('pat'),
-        name: 'Flask Bubble 1',
+        name: 'RasterLab Flask',
         pixels: parseColorRows([
-          '................',
-          '.....111111.....',
-          '....1FEEEEE1....',
-          '.....1F..E1.....',
-          '.....1F.FE1.....',
-          '.....1F..E1.....',
-          '....1F.9..E1....',
-          '...1F....F.E1...',
-          '..1F9999899961..',
-          '.1F998888888661.',
-          '.1F88F888988661.',
-          '1F88888888886661',
-          '1F88988F88986661',
-          '1986666666666661',
-          '.16666666666661.',
-          '..111111111111..',
-        ]),
-        spriteColor: 15,
-        rowColors: new Array(height).fill(15),
-        rowCC: new Array(height).fill(false),
-        paletteId: flaskPaletteId,
-        maxLayers: 4,
-      };
-
-      const pFlaskB: SpritePattern = {
-        id: createId('pat'),
-        name: 'Flask Bubble 2',
-        pixels: parseColorRows([
+          '.....9....F.....',
           '........9.......',
           '.....111111.....',
-          '....1FEEEEE1....',
-          '.....1F.FE1.....',
-          '.....1F..E1.....',
-          '.....1F9.E1.....',
-          '....1F...FE1....',
-          '...1F..9...E1...',
-          '..1F9998999961..',
-          '.1F988888988661.',
-          '.1F888F88888661.',
-          '1F8898888F886661',
-          '1F88888988886661',
-          '1986666666666661',
-          '.16666666666661.',
+          '....1FFFFFF1....',
+          '.....1F.FF1.....',
+          '.....1F..F1.....',
+          '.....1F9.F1.....',
+          '....1F...FF1....',
+          '...1F999999F1...',
+          '..1F88888888F1..',
+          '.1F88F88F8988F1.',
+          '1F888888888888F1',
+          '1F66966F666966F1',
+          '1E666666666666E1',
+          '.1EEEEEEEEEEEE1.',
           '..111111111111..',
         ]),
         spriteColor: 15,
@@ -156,10 +128,9 @@ export function buildInitialSpritePoolAndFrames(
       });
 
       return {
-        patterns: [pFlaskA, pFlaskB],
+        patterns: [pFlask],
         frames: [
-          { id: createId('frame'), name: 'Bubble 1', layers: [makeFlaskLayer('Sprite Layer', pFlaskA)] },
-          { id: createId('frame'), name: 'Bubble 2', layers: [makeFlaskLayer('Sprite Layer', pFlaskB)] },
+          { id: createId('frame'), name: 'Frame 1', layers: [makeFlaskLayer('Sprite Layer', pFlask)] },
         ],
       };
     }
@@ -907,8 +878,8 @@ export const SAMPLE_PROJECTS: SampleProjectEntry[] = [
     profileId: 'msx2-sprite-16x16-topdown',
     paletteId: 'v9938-default',
     category: 'sprite',
-    description: '2-frame animated 16×16 Erlenmeyer flask with bubbling red liquid and specular glass highlights.',
-    frameCount: 2,
+    description: 'The RasterLab 16×16 Erlenmeyer flask favicon with bubbling red liquid.',
+    frameCount: 1,
   },
   {
     id: 'sample-hero-topdown',
