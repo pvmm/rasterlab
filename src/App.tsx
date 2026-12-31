@@ -887,7 +887,7 @@ export default function App() {
       );
     }
     showToast(
-      `Imported ${newPats.length} top-down sprite${newPats.length === 1 ? '' : 's'} into pattern pool`
+      `Imported ${newPats.length} freeform sprite${newPats.length === 1 ? '' : 's'} into pattern pool`
     );
   };
 

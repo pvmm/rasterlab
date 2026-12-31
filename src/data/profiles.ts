@@ -1,11 +1,11 @@
 import type { EditorProfile } from '../types/editor';
 
 export const BUILT_IN_PROFILES: EditorProfile[] = [
-  // Sprites (MSX2 Top-Down first as the default sprite editor)
+  // Sprites (MSX2 Freeform first as the default sprite editor)
   {
     id: 'msx2-sprite-16x16-topdown',
-    name: 'MSX2 Sprite 16×16 (Top-Down)',
-    shortName: 'Sprite Top-Down',
+    name: 'MSX2 Sprite 16×16 (Freeform)',
+    shortName: 'Sprite Freeform',
     description:
       'Paint freely with all 16 colors anywhere in the 16×16 sprite with no live restrictions. Checks stacked MSX2 Mode 2 sprite planes (default/max 4) on export.',
     category: 'sprite',

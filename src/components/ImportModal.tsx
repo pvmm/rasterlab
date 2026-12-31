@@ -506,7 +506,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             <h2 className="text-sm font-semibold text-[#E6EAF0]">Import Image or Project</h2>
             <p className="text-[11px] text-[#8B95A5]">
               {isTopDown16
-                ? 'Select 16×16 chunks from a sprite sheet or quantize a full image into Top-Down sprites'
+                ? 'Select 16×16 chunks from a sprite sheet or quantize a full image into Freeform sprites'
                 : `Quantize PNG/JPG/GIF into ${profile.name} (${profile.maxColors} colors) or load JSON`}
             </p>
           </div>

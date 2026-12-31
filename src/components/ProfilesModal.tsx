@@ -534,7 +534,7 @@ export const ProfilesModal: React.FC<ProfilesModalProps> = ({
                     <option value="tilemap_8x1">Tile Map (2 colors / 8×1 row)</option>
                     <option value="sprite_mode1">Sprite Mode 1 (1 color / plane)</option>
                     <option value="sprite_mode2">Sprite Mode 2 (per-row + CC OR)</option>
-                    <option value="sprite_topdown">Sprite Top-Down (16 colors, check on export)</option>
+                    <option value="sprite_topdown">Sprite Freeform (16 colors, check on export)</option>
                   </select>
                 </label>
               </div>
