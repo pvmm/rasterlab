@@ -35,6 +35,10 @@ In Top-Down mode, **Import Image** lets you place multiple movable 16×16 captur
 - Use positive **or negative** `Offset X` / `Offset Y` values to align overhanging or offset sheets.
 - Toggle **Snap to grid** on for 16px steps, or off for free 1px dragging and arrow-key nudging.
 - Add (`+ Box`) or remove (`×`) capture boxes to import multiple sprites into the pool at once.
+- Choose a **Dither** mode and **Strength** (0–200%):
+  - **None (Nearest)** — exact closest palette match (best for clean pixel-art sheets).
+  - **Ordered** — `Bayer 2×2`, `Bayer 4×4` *(default)*, `Bayer 8×8`, `Clustered Dot 4×4`, and `Checkerboard`.
+  - **Error Diffusion** — `Floyd–Steinberg` and `Atkinson` (transparent sprite pixels do not receive diffused color error).
 
 ## Export-Time Compilation & Palette Optimization
 

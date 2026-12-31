@@ -15,9 +15,9 @@ src/
 │   ├── palettes.ts               # Built-in palettes, RGB333/GRB332 math, preset numbering
 │   └── samples.ts                # Starter showcase sprites & blank profile builders
 ├── utils/
-│   ├── pixelEngine.ts            # Compositing, RGBA rendering, clash checks, buffer ops
+│   ├── pixelEngine.ts            # Compositing, RGBA rendering, clash checks, buffer ops, dither matrices
 │   ├── spriteMode2Compiler.ts    # Mode 2 scanline compiler, OR solver, palette optimizer
-│   ├── exporters.ts              # Binary/BSAVE, ASM, C, BASIC (+ SCREEN 4 viewer), GPL, PNG
+│   ├── exporters.ts              # Binary/BSAVE, ASM, C, BASIC (+ SCREEN 4 viewer), GPL, PNG, quantization/dithering
 │   └── storage.ts                # Project serialization & localStorage persistence
 └── components/
     ├── CanvasViewport.tsx        # Zoomable/pannable pixel canvas & drag-drop zones
@@ -27,7 +27,7 @@ src/
     ├── LayersPanel.tsx           # Layer stack & Mode 2 per-row CC/color table editor
     ├── TilemapPanel.tsx          # 8×8 tile inspector & stamp palette for SCREEN 2/4
     ├── ExportModal.tsx           # Export preview, Top-Down checks, BASIC viewer toggle
-    ├── ImportModal.tsx           # Image quantization & Top-Down 16×16 chunk importer
+    ├── ImportModal.tsx           # Image quantization (ordered/diffusion dithering) & 16×16 chunk importer
     ├── ProfilesModal.tsx         # Built-in/custom profile creation & switching
     └── ShortcutsModal.tsx        # Keyboard shortcut reference
 ```

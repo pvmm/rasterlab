@@ -27,16 +27,16 @@ Always run both `npm run build` and `npm run lint` after modifying code. For log
 | `src/data/profiles.ts` | `BUILT_IN_PROFILES` and `getProfileById` (`BUILT_IN_PROFILES[0]` is default) |
 | `src/data/palettes.ts` | `BUILT_IN_PALETTES`, RGB333/GRB332 conversions, V9938 byte packing, and stable unique preset numbering (`buildPalettePresetNumberMap`, `getPalettePresetNumber`) |
 | `src/data/samples.ts` | Starter sample projects & blank profile initialization (`buildInitialSpritePoolAndFrames`, `buildSampleLayers`) |
-| `src/utils/pixelEngine.ts` | Layer compositing, RGBA conversion, tile row clash detection, flip/shift buffer ops, `encodeSpriteMode2ColorByte` |
+| `src/utils/pixelEngine.ts` | Layer compositing, RGBA conversion, tile row clash detection, flip/shift buffer ops, `encodeSpriteMode2ColorByte`, ordered dither matrices (`BAYER_2X2`, `BAYER_4X4`, `BAYER_8X8`, `CLUSTER_4X4`) |
 | `src/utils/spriteMode2Compiler.ts` | Exact MSX2 Sprite Mode 2 scanline checker, bitwise-OR (`CC`) basis solver, and deterministic palette-reordering optimizer (`optimizePaletteForMode2`, `remapSpritePixels`) |
-| `src/utils/exporters.ts` | `prepareTopDownExport`, binary/BSAVE builders, Z80 ASM, C Header, BASIC `DATA` + optional MSX-BASIC `SCREEN 4` viewer, `.gpl`, PNG export, image quantization |
+| `src/utils/exporters.ts` | `prepareTopDownExport`, binary/BSAVE builders, Z80 ASM, C Header, BASIC `DATA` + optional MSX-BASIC `SCREEN 4` viewer, `.gpl`, PNG export, image quantization (`DitherMode`, `DITHER_MODE_OPTIONS`) |
 | `src/utils/storage.ts` | `serializeProject` / `deserializeProject` and `localStorage` CRUD helpers |
 | `src/components/CanvasViewport.tsx` | Interactive zoomed canvas, grids, clash overlays, pattern drag-and-drop |
 | `src/components/SpritePoolDock.tsx` | Sprite/Pattern Pool and Animation Timeline dock (top-down mode shows `Sprite Pool (x)`, `+ Sprite`, no `+8`, no `/64` limit warning) |
 | `src/components/PalettePanel.tsx` | Primary/secondary pair, swatch drag-reorder, RGB333/RGB888 editors, numbered palette presets in top-down mode |
 | `src/components/LayersPanel.tsx` | Layer stack & per-row Mode 2 color/CC editor (hidden in `sprite_topdown` mode) |
 | `src/components/ExportModal.tsx` | Format tabs, top-down compilation summary, `Layers (max 4)` auto/override picker, BASIC `SCREEN 4` viewer checkbox |
-| `src/components/ImportModal.tsx` | Image import & quantization; top-down multi-box 16×16 chunk importer with negative offsets and snap-to-grid toggle |
+| `src/components/ImportModal.tsx` | Image import & quantization with ordered/error-diffusion dithering selector and strength slider; top-down multi-box 16×16 chunk importer with negative offsets and snap-to-grid toggle |
 | `src/components/ProfilesModal.tsx` | Built-in/custom profile switcher (`withSample` defaults to `false` when loading a new profile) |
 
 ## Critical Domain Invariants

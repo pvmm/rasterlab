@@ -13,6 +13,23 @@ export const BAYER_4X4 = [
   [15, 7, 13, 5],
 ];
 
+export const BAYER_8X8: number[][] = Array.from({ length: 8 }, (_, y) =>
+  Array.from({ length: 8 }, (_, x) => {
+    const q = BAYER_4X4[y & 3][x & 3];
+    const hi = ((y >= 4 ? 1 : 0) << 1) | (x >= 4 ? 1 : 0);
+    // Quadrant order matches BAYER_2X2: TL=0, BR=1, TR=2, BL=3
+    const add = hi === 0 ? 0 : hi === 1 ? 2 : hi === 2 ? 3 : 1;
+    return q * 4 + add;
+  })
+);
+
+export const CLUSTER_4X4 = [
+  [12, 5, 6, 13],
+  [4, 0, 1, 7],
+  [11, 3, 2, 8],
+  [15, 10, 9, 14],
+];
+
 export function createEmptyLayer(
   id: string,
   name: string,

@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Upload, X } from 'lucide-react';
 import type { EditorProfile, SerializedProject } from '../types/editor';
 import {
+  DITHER_MODE_OPTIONS,
   detectNonEmptyChunks,
   quantizeImageRegionToPixels,
   quantizeImageToPixels,
+  type DitherMode,
 } from '../utils/exporters';
 import { renderIndexedToRgba } from '../utils/pixelEngine';
 
@@ -49,7 +51,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 }) => {
   const [imageEl, setImageEl] = useState<HTMLImageElement | null>(null);
   const [imageName, setImageName] = useState<string>('Sprite');
-  const [useDither, setUseDither] = useState(true);
+  const [ditherMode, setDitherMode] = useState<DitherMode>('bayer4');
+  const [ditherStrength, setDitherStrength] = useState<number>(100);
   const [quantized, setQuantized] = useState<Uint8Array | null>(null);
   const [error, setError] = useState<string | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
@@ -191,11 +194,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       profile.width,
       profile.height,
       palette,
-      useDither,
-      isSprite
+      ditherMode,
+      isSprite,
+      ditherStrength / 100
     );
     setQuantized(pixels);
-  }, [imageEl, profile.width, profile.height, palette, useDither, isSprite, open, isTopDown16, importMode]);
+  }, [imageEl, profile.width, profile.height, palette, ditherMode, ditherStrength, isSprite, open, isTopDown16, importMode]);
 
   useEffect(() => {
     const canvas = previewRef.current;
@@ -233,8 +237,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           CHUNK_SIZE,
           CHUNK_SIZE,
           palette,
-          useDither,
-          true
+          ditherMode,
+          true,
+          ditherStrength / 100
         );
         return {
           key: box.id,
@@ -255,8 +260,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         CHUNK_SIZE,
         CHUNK_SIZE,
         palette,
-        useDither,
-        true
+        ditherMode,
+        true,
+        ditherStrength / 100
       );
       return {
         key,
@@ -276,7 +282,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     offsetX,
     offsetY,
     palette,
-    useDither,
+    ditherMode,
+    ditherStrength,
     imageName,
   ]);
 
@@ -574,15 +581,44 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 </button>
               </div>
 
-              <label className="flex items-center gap-2 text-[#C6CDD8] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useDither}
-                  onChange={(e) => setUseDither(e.target.checked)}
-                  className="accent-[#D99B26]"
-                />
-                Ordered 4×4 Bayer dithering
-              </label>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#C6CDD8]">
+                <label className="flex items-center gap-1.5">
+                  <span className="text-[#9AA4B2]">Dither</span>
+                  <select
+                    aria-label="Dithering algorithm"
+                    value={ditherMode}
+                    onChange={(e) => setDitherMode(e.target.value as DitherMode)}
+                    className="h-7 px-2 rounded bg-[#111317] border border-[#2A2F38] text-[11px] text-[#E6EAF0] outline-none focus:border-[#D99B26]/70"
+                  >
+                    {DITHER_MODE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id} className="bg-[#181B20]">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label
+                  className={`flex items-center gap-1.5 ${
+                    ditherMode === 'none' ? 'opacity-45' : ''
+                  }`}
+                >
+                  <span className="text-[#9AA4B2]">Strength</span>
+                  <input
+                    type="range"
+                    aria-label="Dithering strength"
+                    min={0}
+                    max={200}
+                    step={5}
+                    disabled={ditherMode === 'none'}
+                    value={ditherStrength}
+                    onChange={(e) => setDitherStrength(Number(e.target.value))}
+                    className="w-20 accent-[#D99B26]"
+                  />
+                  <span className="w-8 font-mono tabular-nums text-[10px] text-[#E6EAF0] text-right">
+                    {ditherStrength}%
+                  </span>
+                </label>
+              </div>
             </div>
           )}
 
@@ -1001,19 +1037,48 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {imageEl && !showChunkUI && quantized && (
             <div className="flex flex-col gap-3">
               {!isTopDown16 && (
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <span className="text-[#9AA4B2]">
                     Preview ({profile.width}×{profile.height})
                   </span>
-                  <label className="flex items-center gap-2 text-[#C6CDD8] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={useDither}
-                      onChange={(e) => setUseDither(e.target.checked)}
-                      className="accent-[#D99B26]"
-                    />
-                    Ordered 4×4 Bayer dithering
-                  </label>
+                  <div className="flex flex-wrap items-center gap-3 text-[#C6CDD8]">
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-[#9AA4B2]">Dither</span>
+                      <select
+                        aria-label="Dithering algorithm"
+                        value={ditherMode}
+                        onChange={(e) => setDitherMode(e.target.value as DitherMode)}
+                        className="h-7 px-2 rounded bg-[#111317] border border-[#2A2F38] text-[11px] text-[#E6EAF0] outline-none focus:border-[#D99B26]/70"
+                      >
+                        {DITHER_MODE_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id} className="bg-[#181B20]">
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label
+                      className={`flex items-center gap-1.5 ${
+                        ditherMode === 'none' ? 'opacity-45' : ''
+                      }`}
+                    >
+                      <span className="text-[#9AA4B2]">Strength</span>
+                      <input
+                        type="range"
+                        aria-label="Dithering strength"
+                        min={0}
+                        max={200}
+                        step={5}
+                        disabled={ditherMode === 'none'}
+                        value={ditherStrength}
+                        onChange={(e) => setDitherStrength(Number(e.target.value))}
+                        className="w-20 accent-[#D99B26]"
+                      />
+                      <span className="w-8 font-mono tabular-nums text-[10px] text-[#E6EAF0] text-right">
+                        {ditherStrength}%
+                      </span>
+                    </label>
+                  </div>
                 </div>
               )}
               <div className="p-3 rounded bg-[#111317] border border-[#2A2F38] flex items-center justify-center">

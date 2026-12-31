@@ -9,7 +9,10 @@ import {
   resizePaletteForProfile,
 } from '../data/palettes';
 import {
+  BAYER_2X2,
   BAYER_4X4,
+  BAYER_8X8,
+  CLUSTER_4X4,
   compositeLayers,
   encodeSpriteMode2ColorByte,
   renderIndexedToRgba,
@@ -1313,6 +1316,143 @@ export async function exportPngBlob(
   });
 }
 
+export type DitherMode =
+  | 'none'
+  | 'bayer2'
+  | 'bayer4'
+  | 'bayer8'
+  | 'ordered-cluster4'
+  | 'checkerboard'
+  | 'floyd-steinberg'
+  | 'atkinson';
+
+export const DITHER_MODE_OPTIONS: { id: DitherMode; label: string; group: 'none' | 'ordered' | 'diffusion' }[] = [
+  { id: 'none', label: 'None (Nearest)', group: 'none' },
+  { id: 'bayer2', label: 'Ordered: Bayer 2×2', group: 'ordered' },
+  { id: 'bayer4', label: 'Ordered: Bayer 4×4', group: 'ordered' },
+  { id: 'bayer8', label: 'Ordered: Bayer 8×8', group: 'ordered' },
+  { id: 'ordered-cluster4', label: 'Ordered: Clustered Dot 4×4', group: 'ordered' },
+  { id: 'checkerboard', label: 'Ordered: Checkerboard', group: 'ordered' },
+  { id: 'floyd-steinberg', label: 'Error Diffusion: Floyd–Steinberg', group: 'diffusion' },
+  { id: 'atkinson', label: 'Error Diffusion: Atkinson', group: 'diffusion' },
+];
+
+function resolveDitherMode(dither: DitherMode | boolean): DitherMode {
+  if (typeof dither === 'boolean') return dither ? 'bayer4' : 'none';
+  return dither;
+}
+
+function quantizeImageDataToIndexed(
+  data: Uint8ClampedArray,
+  targetW: number,
+  targetH: number,
+  palette: string[],
+  dither: DitherMode | boolean,
+  skipZero: boolean,
+  strength = 1
+): Uint8Array {
+  const mode = resolveDitherMode(dither);
+  const s = Math.max(0, Math.min(2, strength));
+  const out = new Uint8Array(targetW * targetH);
+  const baseSpread = palette.length >= 256 ? 18 : 34;
+  const spread = baseSpread * s;
+
+  if (mode === 'floyd-steinberg' || mode === 'atkinson') {
+    const buf = new Float32Array(targetW * targetH * 3);
+    const opaque = new Uint8Array(targetW * targetH);
+    const palRgb = palette.map((hex) => hexToRgb(hex));
+
+    for (let i = 0; i < targetW * targetH; i++) {
+      const p = i * 4;
+      opaque[i] = skipZero && data[p + 3] < 64 ? 0 : 1;
+      buf[i * 3] = data[p];
+      buf[i * 3 + 1] = data[p + 1];
+      buf[i * 3 + 2] = data[p + 2];
+    }
+
+    const distribute = (nx: number, ny: number, er: number, eg: number, eb: number, weight: number) => {
+      if (nx < 0 || nx >= targetW || ny < 0 || ny >= targetH) return;
+      const ni = ny * targetW + nx;
+      if (!opaque[ni]) return;
+      buf[ni * 3] += er * weight;
+      buf[ni * 3 + 1] += eg * weight;
+      buf[ni * 3 + 2] += eb * weight;
+    };
+
+    for (let y = 0; y < targetH; y++) {
+      for (let x = 0; x < targetW; x++) {
+        const idx = y * targetW + x;
+        if (!opaque[idx]) {
+          out[idx] = 0;
+          continue;
+        }
+        const r = Math.max(0, Math.min(255, buf[idx * 3]));
+        const g = Math.max(0, Math.min(255, buf[idx * 3 + 1]));
+        const b = Math.max(0, Math.min(255, buf[idx * 3 + 2]));
+        const palIdx = findNearestPaletteIndex(r, g, b, palette, skipZero);
+        out[idx] = palIdx;
+        if (s === 0) continue;
+
+        const [pr, pg, pb] = palRgb[palIdx] || [0, 0, 0];
+        const er = (r - pr) * s;
+        const eg = (g - pg) * s;
+        const eb = (b - pb) * s;
+
+        if (mode === 'floyd-steinberg') {
+          distribute(x + 1, y, er, eg, eb, 7 / 16);
+          distribute(x - 1, y + 1, er, eg, eb, 3 / 16);
+          distribute(x, y + 1, er, eg, eb, 5 / 16);
+          distribute(x + 1, y + 1, er, eg, eb, 1 / 16);
+        } else {
+          const w = 1 / 8;
+          distribute(x + 1, y, er, eg, eb, w);
+          distribute(x + 2, y, er, eg, eb, w);
+          distribute(x - 1, y + 1, er, eg, eb, w);
+          distribute(x, y + 1, er, eg, eb, w);
+          distribute(x + 1, y + 1, er, eg, eb, w);
+          distribute(x, y + 2, er, eg, eb, w);
+        }
+      }
+    }
+    return out;
+  }
+
+  for (let y = 0; y < targetH; y++) {
+    for (let x = 0; x < targetW; x++) {
+      const p = (y * targetW + x) * 4;
+      const a = data[p + 3];
+      if (skipZero && a < 64) {
+        out[y * targetW + x] = 0;
+        continue;
+      }
+      let r = data[p];
+      let g = data[p + 1];
+      let b = data[p + 2];
+      let threshold = 0;
+
+      if (mode === 'bayer2' && spread > 0) {
+        threshold = (BAYER_2X2[y & 1][x & 1] / 4 - 0.5) * spread;
+      } else if (mode === 'bayer4' && spread > 0) {
+        threshold = (BAYER_4X4[y & 3][x & 3] / 16 - 0.5) * spread;
+      } else if (mode === 'bayer8' && spread > 0) {
+        threshold = (BAYER_8X8[y & 7][x & 7] / 64 - 0.5) * spread;
+      } else if (mode === 'ordered-cluster4' && spread > 0) {
+        threshold = (CLUSTER_4X4[y & 3][x & 3] / 16 - 0.5) * spread;
+      } else if (mode === 'checkerboard' && spread > 0) {
+        threshold = ((x + y) & 1 ? 0.5 : -0.5) * spread * 0.65;
+      }
+
+      if (threshold !== 0) {
+        r = Math.max(0, Math.min(255, r + threshold));
+        g = Math.max(0, Math.min(255, g + threshold));
+        b = Math.max(0, Math.min(255, b + threshold));
+      }
+      out[y * targetW + x] = findNearestPaletteIndex(r, g, b, palette, skipZero);
+    }
+  }
+  return out;
+}
+
 /**
  * Quantizes an uploaded HTMLImageElement onto the active profile resolution & palette.
  */
@@ -1321,8 +1461,9 @@ export function quantizeImageToPixels(
   targetW: number,
   targetH: number,
   palette: string[],
-  useDither: boolean,
-  skipZero: boolean
+  dither: DitherMode | boolean,
+  skipZero: boolean,
+  ditherStrength = 1
 ): Uint8Array {
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
@@ -1340,30 +1481,7 @@ export function quantizeImageToPixels(
   ctx.drawImage(img, dx, dy, dw, dh);
 
   const data = ctx.getImageData(0, 0, targetW, targetH).data;
-  const out = new Uint8Array(targetW * targetH);
-  const spread = palette.length >= 256 ? 18 : 34;
-
-  for (let y = 0; y < targetH; y++) {
-    for (let x = 0; x < targetW; x++) {
-      const p = (y * targetW + x) * 4;
-      const a = data[p + 3];
-      if (skipZero && a < 64) {
-        out[y * targetW + x] = 0;
-        continue;
-      }
-      let r = data[p];
-      let g = data[p + 1];
-      let b = data[p + 2];
-      if (useDither) {
-        const threshold = (BAYER_4X4[y & 3][x & 3] / 16 - 0.5) * spread;
-        r = Math.max(0, Math.min(255, r + threshold));
-        g = Math.max(0, Math.min(255, g + threshold));
-        b = Math.max(0, Math.min(255, b + threshold));
-      }
-      out[y * targetW + x] = findNearestPaletteIndex(r, g, b, palette, skipZero);
-    }
-  }
-  return out;
+  return quantizeImageDataToIndexed(data, targetW, targetH, palette, dither, skipZero, ditherStrength);
 }
 
 /**
@@ -1377,8 +1495,9 @@ export function quantizeImageRegionToPixels(
   targetW: number,
   targetH: number,
   palette: string[],
-  useDither: boolean,
-  skipZero: boolean
+  dither: DitherMode | boolean,
+  skipZero: boolean,
+  ditherStrength = 1
 ): Uint8Array {
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
@@ -1403,30 +1522,7 @@ export function quantizeImageRegionToPixels(
   }
 
   const data = ctx.getImageData(0, 0, targetW, targetH).data;
-  const out = new Uint8Array(targetW * targetH);
-  const spread = palette.length >= 256 ? 18 : 34;
-
-  for (let y = 0; y < targetH; y++) {
-    for (let x = 0; x < targetW; x++) {
-      const p = (y * targetW + x) * 4;
-      const a = data[p + 3];
-      if (skipZero && a < 64) {
-        out[y * targetW + x] = 0;
-        continue;
-      }
-      let r = data[p];
-      let g = data[p + 1];
-      let b = data[p + 2];
-      if (useDither) {
-        const threshold = (BAYER_4X4[y & 3][x & 3] / 16 - 0.5) * spread;
-        r = Math.max(0, Math.min(255, r + threshold));
-        g = Math.max(0, Math.min(255, g + threshold));
-        b = Math.max(0, Math.min(255, b + threshold));
-      }
-      out[y * targetW + x] = findNearestPaletteIndex(r, g, b, palette, skipZero);
-    }
-  }
-  return out;
+  return quantizeImageDataToIndexed(data, targetW, targetH, palette, dither, skipZero, ditherStrength);
 }
 
 /**

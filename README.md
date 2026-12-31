@@ -18,7 +18,7 @@ npm run preview  # Preview production build
 - **Per-Sprite Palettes & Layer Limits** — In Top-Down mode, every sprite in the Sprite Pool remembers its own assigned palette preset (numbered uniquely, e.g., `2 - MSX2 V9938 Default`) and its own max layer cap (1–4). Switching sprites restores that sprite's palette automatically.
 - **MSX1 / MSX2 Sprite Modes (1 & 2)** — Shared pattern pool, animation timeline with FPS/cycle preview, manual per-row color table and `CC` (bit 6) bitwise-OR stacking.
 - **Tile Maps & Bitmaps** — Live 8×1 two-color row clash checking for `SCREEN 2` and `SCREEN 4`, plus packed 2bpp/4bpp/8bpp bitmap modes (`SCREEN 5`, `6`, `7`, `8`) with optional 2:1 CRT aspect preview.
-- **Flexible Image Import** — Quantize PNG/JPG/WebP images onto any profile palette (with optional Bayer 4×4 dithering). In Top-Down mode, pick multiple 16×16 capture boxes with negative/positive offsets and toggleable snap-to-grid.
+- **Flexible Image Import** — Quantize PNG/JPG/WebP images onto any profile palette with selectable dithering (**None**, **Ordered**: Bayer 2×2 / 4×4 / 8×8, Clustered Dot 4×4, Checkerboard, and **Error Diffusion**: Floyd–Steinberg, Atkinson) plus a **Strength** slider (0–200%). In Top-Down mode, pick multiple 16×16 capture boxes with negative/positive offsets and toggleable snap-to-grid.
 - **Hardware-Ready Exports** — MSX binary (`.sp2`, `.spr`, `.sc2`–`.sc8`) with optional 7-byte BSAVE header (`0xFE`), PNG, Z80 ASM, C Header, GIMP `.gpl`, Project JSON, and MSX-BASIC `DATA` with an optional self-contained **`SCREEN 4` viewer program** (press `SPACE` to cycle sprites and swap palettes).
 - **Local Persistence** — Projects, custom palettes, and custom profiles are saved in browser `localStorage` with full JSON import/export.
 
