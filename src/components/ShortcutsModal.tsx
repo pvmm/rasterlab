@@ -30,6 +30,8 @@ const GROUPS = [
       ['#', 'Toggle pixel grid'],
       ['Ctrl/Cmd + Z', 'Undo'],
       ['Ctrl/Cmd + Shift + Z', 'Redo'],
+      ['Ctrl/Cmd + C', 'Copy selection'],
+      ['Ctrl/Cmd + V', 'Paste selection'],
       ['Right-click', 'Paint secondary color'],
     ],
   },

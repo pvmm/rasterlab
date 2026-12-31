@@ -6,6 +6,7 @@ import {
   type HistorySnapshot,
   type PalettePreset,
   type PatternPixelEdit,
+  type PixelClipboard,
   type ProjectDocument,
   type SelectionRect,
   type SerializedProject,
@@ -156,6 +157,7 @@ export default function App() {
   const [strictTileMode, setStrictTileMode] = useState(true);
   const [crtAspect, setCrtAspect] = useState(false);
   const [selection, setSelection] = useState<SelectionRect | null>(null);
+  const [clipboard, setClipboard] = useState<PixelClipboard | null>(null);
   const [activeTile, setActiveTile] = useState({ tx: 0, ty: 0 });
   const [stamps, setStamps] = useState<TileStamp[]>([]);
   const [activeStampId, setActiveStampId] = useState<string | null>(null);
@@ -365,6 +367,7 @@ export default function App() {
           setShowPixelGrid((v) => !v);
           break;
         case 'escape':
+          if (e.defaultPrevented) break;
           setSelection(null);
           setActiveStampId(null);
           break;
@@ -1913,6 +1916,10 @@ export default function App() {
             onDetachPattern={handleDetachPattern}
             onApplyMultiPatternEdits={handleApplyMultiPatternEdits}
             onClearPoolDrag={() => setDraggingPoolPatternId(null)}
+            activeFrameId={activeFrameId}
+            clipboard={clipboard}
+            onSetClipboard={setClipboard}
+            onNotify={showToast}
           />
 
           {isSprite && (

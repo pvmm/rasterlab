@@ -5,13 +5,16 @@ import type {
   EditorProfile,
   HoveredPixelInfo,
   PatternPixelEdit,
+  PixelClipboard,
   SelectionRect,
   SpritePattern,
   TileRowClash,
   ToolId,
 } from '../types/editor';
 import {
+  buildPasteRemap,
   compositeLayers,
+  computeConstrainedPaste,
   getBresenhamLine,
   getBrushOffsets,
   getEllipsePoints,
@@ -63,6 +66,11 @@ interface CanvasViewportProps {
   onDetachPattern?: (slotKey: string) => void;
   onApplyMultiPatternEdits?: (edits: PatternPixelEdit[]) => void;
   onClearPoolDrag?: () => void;
+  // Selection copy/paste props
+  activeFrameId?: string;
+  clipboard?: PixelClipboard | null;
+  onSetClipboard?: (clip: PixelClipboard) => void;
+  onNotify?: (msg: string) => void;
 }
 
 const NEIGHBOR_SLOTS: { dx: number; dy: number; key: string; label: string }[] = [
@@ -115,6 +123,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onDetachPattern,
   onApplyMultiPatternEdits,
   onClearPoolDrag,
+  activeFrameId,
+  clipboard = null,
+  onSetClipboard,
+  onNotify,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -146,7 +158,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   // Drag state stored in refs for 60fps painting without lag
   const dragStateRef = useRef<{
     active: boolean;
-    mode: 'draw' | 'pan' | 'shape' | 'select' | 'move-pattern';
+    mode: 'draw' | 'pan' | 'shape' | 'select' | 'move-pattern' | 'move-paste';
     isRightButton: boolean;
     startClientX: number;
     startClientY: number;
@@ -159,6 +171,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     colorToUse: number;
     strokeStarted: boolean;
     moveFromKey: string | null;
+    pasteOriginX: number;
+    pasteOriginY: number;
   }>({
     active: false,
     mode: 'draw',
@@ -174,10 +188,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     colorToUse: 1,
     strokeStarted: false,
     moveFromKey: null,
+    pasteOriginX: 0,
+    pasteOriginY: 0,
   });
 
   const [previewPts, setPreviewPts] = useState<[number, number][] | null>(null);
   const [previewSel, setPreviewSel] = useState<SelectionRect | null>(null);
+  const [floatingPaste, setFloatingPaste] = useState<{ x: number; y: number } | null>(null);
   const [dropHoverSlot, setDropHoverSlot] = useState<string | null>(null);
   const [isExternalPoolDrag, setIsExternalPoolDrag] = useState(false);
   const [movingFromSlot, setMovingFromSlot] = useState<string | null>(null);
@@ -298,6 +315,47 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return { virtualComposed: buf, virtualOccupied: occ };
   }, [showMultiGrid, composed, virtualW, virtualH, cellBounds, profile.width, profile.height, validAttached, patternMap, isTopDown]);
 
+  // Cancel any uncommitted floating paste when switching profile, frame, or active layer
+  useEffect(() => {
+    setFloatingPaste(null);
+  }, [profile.id, activeFrameId, activeLayerId]);
+
+  // Compute live hardware-constrained preview for floating paste
+  const floatingPastePreview = useMemo(() => {
+    if (!floatingPaste || !clipboard) return null;
+    const activeLayer = layers.find((l) => l.id === activeLayerId);
+    const basePixels =
+      showMultiGrid || !activeLayer ? virtualComposed : activeLayer.pixels;
+    return computeConstrainedPaste(
+      clipboard,
+      floatingPaste.x,
+      floatingPaste.y,
+      basePixels,
+      virtualComposed,
+      virtualW,
+      virtualH,
+      profile.constraintMode,
+      strictTileMode,
+      palette,
+      activeLayer?.rowColors,
+      activeLayer?.spriteColor,
+      virtualOccupied
+    );
+  }, [
+    floatingPaste,
+    clipboard,
+    layers,
+    activeLayerId,
+    showMultiGrid,
+    virtualComposed,
+    virtualW,
+    virtualH,
+    profile.constraintMode,
+    strictTileMode,
+    palette,
+    virtualOccupied,
+  ]);
+
   // Fit-to-viewport helper
   const fitToScreen = useCallback(() => {
     const el = containerRef.current;
@@ -344,7 +402,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     };
   }, []);
 
-  // Build offscreen crisp image data canvas
+  // Build offscreen crisp image data canvas (uses live constrained paste preview when pasting)
   useEffect(() => {
     let off = offscreenRef.current;
     if (!off) {
@@ -357,9 +415,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
     const ctx = off.getContext('2d');
     if (!ctx) return;
-    const imgData = renderIndexedToRgba(virtualComposed, virtualW, virtualH, palette, isSprite);
+    const displayPixels = floatingPastePreview ? floatingPastePreview.previewColors : virtualComposed;
+    const imgData = renderIndexedToRgba(displayPixels, virtualW, virtualH, palette, isSprite);
     ctx.putImageData(imgData, 0, 0);
-  }, [virtualComposed, virtualW, virtualH, palette, isSprite]);
+  }, [floatingPastePreview, virtualComposed, virtualW, virtualH, palette, isSprite]);
 
   const drawW = Math.round(virtualW * zoom);
   const drawH = Math.round(virtualH * zoom * aspectScaleY);
@@ -625,7 +684,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     // Marquee selection
     const activeSel = previewSel || selection;
-    if (activeSel) {
+    if (activeSel && !floatingPaste) {
       ctx.save();
       ctx.setLineDash([4, 3]);
       ctx.strokeStyle = '#FFFFFF';
@@ -643,6 +702,29 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         activeSel.y * pxH + 0.5,
         activeSel.w * pxW - 1,
         activeSel.h * pxH - 1
+      );
+      ctx.restore();
+    }
+
+    // Floating paste outline
+    if (floatingPaste && clipboard) {
+      ctx.save();
+      ctx.setLineDash([5, 3]);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(
+        floatingPaste.x * pxW + 0.5,
+        floatingPaste.y * pxH + 0.5,
+        clipboard.width * pxW - 1,
+        clipboard.height * pxH - 1
+      );
+      ctx.strokeStyle = '#60A5FA';
+      ctx.lineDashOffset = 4;
+      ctx.strokeRect(
+        floatingPaste.x * pxW + 0.5,
+        floatingPaste.y * pxH + 0.5,
+        clipboard.width * pxW - 1,
+        clipboard.height * pxH - 1
       );
       ctx.restore();
     }
@@ -674,6 +756,8 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     selection,
     previewSel,
     previewPts,
+    floatingPaste,
+    clipboard,
   ]);
 
   const clientToPixel = useCallback(
@@ -709,6 +793,245 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     },
     [virtualW, virtualH, showMultiGrid, profile.width, profile.height, cellBounds, validAttached]
   );
+
+  // Copy active marquee selection into memory clipboard
+  const copySelection = useCallback(() => {
+    if (!selection || !onSetClipboard) return;
+    const x0 = Math.max(0, Math.min(virtualW - 1, selection.x));
+    const y0 = Math.max(0, Math.min(virtualH - 1, selection.y));
+    const x1 = Math.max(x0 + 1, Math.min(virtualW, selection.x + selection.w));
+    const y1 = Math.max(y0 + 1, Math.min(virtualH, selection.y + selection.h));
+    const w = x1 - x0;
+    const h = y1 - y0;
+    const indices = new Uint8Array(w * h);
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const vi = (y0 + y) * virtualW + (x0 + x);
+        if (virtualOccupied && !virtualOccupied[vi]) {
+          indices[y * w + x] = 0;
+        } else {
+          indices[y * w + x] = virtualComposed[vi];
+        }
+      }
+    }
+
+    onSetClipboard({
+      width: w,
+      height: h,
+      indices,
+      paletteHex: [...palette],
+      transparentZero: isSprite,
+      sourceMode: profile.constraintMode,
+    });
+    onNotify?.(`Copied ${w}×${h} selection`);
+  }, [selection, onSetClipboard, virtualW, virtualH, virtualOccupied, virtualComposed, palette, isSprite, profile.constraintMode, onNotify]);
+
+  // Commit floating paste strictly enforcing target mode rules
+  const commitPaste = useCallback(() => {
+    if (!floatingPaste || !clipboard) return;
+    const activeLayer = layers.find((l) => l.id === activeLayerId);
+    if (activeLayer?.locked) {
+      onNotify?.('Active layer is locked');
+      setFloatingPaste(null);
+      return;
+    }
+
+    onBeginStroke();
+
+    if (showMultiGrid && onApplyMultiPatternEdits) {
+      const remap = buildPasteRemap(clipboard, palette, profile.constraintMode);
+      const edits: PatternPixelEdit[] = [];
+      const rowColorCounts = new Map<string, Map<number, number>>();
+
+      for (let sy = 0; sy < clipboard.height; sy++) {
+        const vy = floatingPaste.y + sy;
+        for (let sx = 0; sx < clipboard.width; sx++) {
+          const vx = floatingPaste.x + sx;
+          const cell = resolveVirtualCell(vx, vy);
+          if (!cell) continue;
+          const mapped = remap[clipboard.indices[sy * clipboard.width + sx]];
+          if (mapped < 0) continue;
+          const colorIdx = mapped & 0x0f;
+          if (profile.constraintMode === 'sprite_mode2') {
+            const key = `${cell.patternId ?? 'center'}:${cell.ly}`;
+            let rc = rowColorCounts.get(key);
+            if (!rc) {
+              rc = new Map<number, number>();
+              rowColorCounts.set(key, rc);
+            }
+            rc.set(colorIdx, (rc.get(colorIdx) || 0) + 1);
+          }
+          edits.push({
+            patternId: cell.patternId,
+            x: cell.lx,
+            y: cell.ly,
+            val: isTopDown ? colorIdx : 1,
+            colorIdx,
+          });
+        }
+      }
+
+      if (profile.constraintMode === 'sprite_mode2') {
+        const dominantByRow = new Map<string, number>();
+        rowColorCounts.forEach((counts, key) => {
+          const best = Array.from(counts.entries()).sort((a, b) => b[1] - a[1])[0];
+          if (best) dominantByRow.set(key, best[0]);
+        });
+        for (const ed of edits) {
+          const key = `${ed.patternId ?? 'center'}:${ed.y}`;
+          const dom = dominantByRow.get(key);
+          if (dom !== undefined) ed.colorIdx = dom;
+        }
+      }
+
+      if (edits.length > 0) {
+        onApplyMultiPatternEdits(edits);
+      }
+    } else {
+      onUpdateActiveLayerPixels((buf, layer) => {
+        const res = computeConstrainedPaste(
+          clipboard,
+          floatingPaste.x,
+          floatingPaste.y,
+          buf,
+          buf,
+          profile.width,
+          profile.height,
+          profile.constraintMode,
+          strictTileMode,
+          palette,
+          layer.rowColors,
+          layer.spriteColor
+        );
+        buf.set(res.pixels);
+        if (profile.constraintMode === 'sprite_mode2') {
+          res.rowColorUpdates.forEach((col, y) => {
+            layer.rowColors[y] = col;
+          });
+        } else if (profile.constraintMode === 'sprite_mode1' && res.spriteColorUpdate !== null) {
+          layer.spriteColor = res.spriteColorUpdate;
+        }
+      });
+    }
+
+    const sx = Math.max(0, Math.min(virtualW - 1, floatingPaste.x));
+    const sy = Math.max(0, Math.min(virtualH - 1, floatingPaste.y));
+    const ex = Math.max(sx + 1, Math.min(virtualW, floatingPaste.x + clipboard.width));
+    const ey = Math.max(sy + 1, Math.min(virtualH, floatingPaste.y + clipboard.height));
+    onChangeSelection({ x: sx, y: sy, w: ex - sx, h: ey - sy });
+    setFloatingPaste(null);
+    onNotify?.(`Pasted ${clipboard.width}×${clipboard.height}`);
+  }, [
+    floatingPaste,
+    clipboard,
+    layers,
+    activeLayerId,
+    onBeginStroke,
+    showMultiGrid,
+    onApplyMultiPatternEdits,
+    palette,
+    profile.constraintMode,
+    profile.width,
+    profile.height,
+    resolveVirtualCell,
+    isTopDown,
+    onUpdateActiveLayerPixels,
+    strictTileMode,
+    virtualW,
+    virtualH,
+    onChangeSelection,
+    onNotify,
+  ]);
+
+  // Begin interactive floating paste from clipboard
+  const beginPaste = useCallback(() => {
+    if (!clipboard) {
+      onNotify?.('Nothing copied — select an area with M and press Ctrl+C');
+      return;
+    }
+    const activeLayer = layers.find((l) => l.id === activeLayerId);
+    if (activeLayer?.locked) {
+      onNotify?.('Active layer is locked');
+      return;
+    }
+    if (floatingPaste) {
+      commitPaste();
+    }
+
+    let x = 0;
+    let y = 0;
+    if (selection) {
+      x = selection.x;
+      y = selection.y;
+    } else if (hovered) {
+      const hvx = showMultiGrid ? hovered.x - cellBounds.minDx * profile.width : hovered.x;
+      const hvy = showMultiGrid ? hovered.y - cellBounds.minDy * profile.height : hovered.y;
+      x = Math.round(hvx - clipboard.width / 2);
+      y = Math.round(hvy - clipboard.height / 2);
+    } else {
+      x = Math.floor((virtualW - clipboard.width) / 2);
+      y = Math.floor((virtualH - clipboard.height) / 2);
+    }
+
+    // Clamp cleanly when clipboard fits inside the editing area
+    if (clipboard.width <= virtualW) {
+      x = Math.max(0, Math.min(virtualW - clipboard.width, x));
+    }
+    if (clipboard.height <= virtualH) {
+      y = Math.max(0, Math.min(virtualH - clipboard.height, y));
+    }
+
+    setFloatingPaste({ x, y });
+  }, [clipboard, layers, activeLayerId, floatingPaste, commitPaste, selection, hovered, showMultiGrid, cellBounds, profile.width, profile.height, virtualW, virtualH, onNotify]);
+
+  // Keyboard shortcuts for Copy (Ctrl/Cmd+C), Paste (Ctrl/Cmd+V), and floating paste controls
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isInputFocused(e.target)) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+        const textSel = window.getSelection()?.toString();
+        if (!textSel && selection) {
+          e.preventDefault();
+          copySelection();
+        }
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+        if (clipboard) {
+          e.preventDefault();
+          beginPaste();
+        } else {
+          onNotify?.('Nothing copied — select an area with M and press Ctrl+C');
+        }
+        return;
+      }
+
+      if (!floatingPaste) return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitPaste();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setFloatingPaste(null);
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const step = e.shiftKey ? 4 : 1;
+        setFloatingPaste((prev) => {
+          if (!prev) return prev;
+          return {
+            x: prev.x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0),
+            y: prev.y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0),
+          };
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selection, clipboard, floatingPaste, copySelection, beginPaste, commitPaste, onNotify]);
 
   const expandMirror = useCallback(
     (pts: [number, number][]): [number, number][] => {
@@ -859,6 +1182,31 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     }
 
     const [px, py] = clientToPixel(e.clientX, e.clientY);
+
+    // Interactive floating paste: drag inside to move, click outside to commit
+    if (floatingPaste && clipboard && !isRight) {
+      const inside =
+        px >= floatingPaste.x &&
+        px < floatingPaste.x + clipboard.width &&
+        py >= floatingPaste.y &&
+        py < floatingPaste.y + clipboard.height;
+      if (inside) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragStateRef.current = {
+          ...dragStateRef.current,
+          active: true,
+          mode: 'move-paste',
+          startPx: px,
+          startPy: py,
+          pasteOriginX: floatingPaste.x,
+          pasteOriginY: floatingPaste.y,
+        };
+      } else {
+        commitPaste();
+      }
+      return;
+    }
+
     if (px < 0 || px >= virtualW || py < 0 || py >= virtualH) return;
 
     // Update active 8x8 tile cell on click for tilemap inspector
@@ -1087,6 +1435,14 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
     if (!drag.active) return;
 
+    if (drag.mode === 'move-paste') {
+      setFloatingPaste({
+        x: drag.pasteOriginX + (px - drag.startPx),
+        y: drag.pasteOriginY + (py - drag.startPy),
+      });
+      return;
+    }
+
     if (drag.mode === 'select') {
       const clampedX = Math.max(0, Math.min(virtualW - 1, px));
       const clampedY = Math.max(0, Math.min(virtualH - 1, py));
@@ -1180,8 +1536,28 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     return () => el.removeEventListener('wheel', onWheel);
   }, [pinchZoomEnabled]);
 
+  const hoveredInsidePaste = Boolean(
+    floatingPaste &&
+      clipboard &&
+      hovered &&
+      (() => {
+        const hvx = showMultiGrid ? hovered.x - cellBounds.minDx * profile.width : hovered.x;
+        const hvy = showMultiGrid ? hovered.y - cellBounds.minDy * profile.height : hovered.y;
+        return (
+          hvx >= floatingPaste.x &&
+          hvx < floatingPaste.x + clipboard.width &&
+          hvy >= floatingPaste.y &&
+          hvy < floatingPaste.y + clipboard.height
+        );
+      })()
+  );
+
   const cursorClass = isSpaceHeld
     ? 'cursor-grab active:cursor-grabbing'
+    : floatingPaste
+    ? hoveredInsidePaste
+      ? 'cursor-move'
+      : 'cursor-default'
     : activeTool === 'move-pattern'
     ? movingFromSlot
       ? 'cursor-grabbing'
@@ -1556,7 +1932,28 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         </div>
 
         <div className="flex items-center gap-3 whitespace-nowrap text-[#6F7A8A]">
-          {selection && (
+          {floatingPaste && clipboard && (
+            <div className="flex items-center gap-2 font-sans">
+              <span className="text-[#60A5FA]">
+                Paste {clipboard.width}×{clipboard.height}
+              </span>
+              <button
+                type="button"
+                onClick={commitPaste}
+                className="text-[#D99B26] hover:underline font-medium"
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                onClick={() => setFloatingPaste(null)}
+                className="text-[#9AA4B2] hover:text-[#E6EAF0]"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+          {!floatingPaste && selection && (
             <button
               type="button"
               onClick={() => onChangeSelection(null)}

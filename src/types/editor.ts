@@ -92,6 +92,15 @@ export interface SelectionRect {
   h: number;
 }
 
+export interface PixelClipboard {
+  width: number;
+  height: number;
+  indices: Uint8Array; // width * height source palette indices
+  paletteHex: string[]; // snapshot of source palette colors for cross-palette matching
+  transparentZero: boolean; // true when source index 0 represents transparency
+  sourceMode: ConstraintMode;
+}
+
 export interface TileStamp {
   id: string;
   name: string;
