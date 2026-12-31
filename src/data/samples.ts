@@ -883,7 +883,7 @@ export const SAMPLE_PROJECTS: SampleProjectEntry[] = [
   },
   {
     id: 'sample-hero-topdown',
-    name: 'Golden Golem (Freeform)',
+    name: "Kirby's Golden Golem (Freeform)",
     profileId: 'msx2-sprite-16x16-topdown',
     category: 'sprite',
     description: '2-frame freeform RPG character painted freely with 16 colors, ready for Mode 2 layer compilation.',
@@ -907,7 +907,7 @@ export const SAMPLE_PROJECTS: SampleProjectEntry[] = [
   },
   {
     id: 'sample-fighter-m1',
-    name: 'Mode 1 Fighter',
+    name: 'Amphibian Fighter (Mode 1)',
     profileId: 'msx1-sprite-16x16',
     category: 'sprite',
     description: 'Classic 2-plane TMS9918A 16×16 sprite with solid hull and accent planes.',
